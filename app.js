@@ -326,28 +326,39 @@ async function loadHandModel() {
   // 手机网络下载 ~7.5MB 的模型文件可能较慢，给足时间；但必须有上限，
   // 否则一旦底层 fetch/WASM 卡住不报错，页面会永远停在"加载中"。
   const LOAD_TIMEOUT_MS = 25000;
+  // iOS Safari（以及部分安卓浏览器）在创建 GPU 加速的手势识别器时有已知的
+  // 挂起风险——不报错、不超时触发前的那段等待里网页完全卡死在那一步。
+  // 移动设备直接跳过 GPU 尝试，直奔更稳定的 CPU 模式，省掉这段风险和等待。
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   try {
     // 本地 WASM 目录；自动探测 SIMD 支持并加载对应文件
     const vision = await withTimeout(
       FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm"),
       LOAD_TIMEOUT_MS, "手势引擎初始化"
     );
-    try {
+    if (isMobile) {
       handLandmarker = await withTimeout(
-        HandLandmarker.createFromOptions(vision, opts("GPU")),
-        LOAD_TIMEOUT_MS, "手势模型加载（GPU）"
+        HandLandmarker.createFromOptions(vision, opts("CPU")),
+        LOAD_TIMEOUT_MS, "手势模型加载（CPU · 移动端直连）"
       );
-    } catch (e) {
-      console.warn("GPU 推理不可用，回退 CPU", e);
-      // GPU 失败后需要重新获取 wasm 文件集，否则 GPU 上下文可能已污染
-      const visionCpu = await withTimeout(
-        FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm"),
-        LOAD_TIMEOUT_MS, "手势引擎初始化（CPU 回退）"
-      );
-      handLandmarker = await withTimeout(
-        HandLandmarker.createFromOptions(visionCpu, opts("CPU")),
-        LOAD_TIMEOUT_MS, "手势模型加载（CPU）"
-      );
+    } else {
+      try {
+        handLandmarker = await withTimeout(
+          HandLandmarker.createFromOptions(vision, opts("GPU")),
+          LOAD_TIMEOUT_MS, "手势模型加载（GPU）"
+        );
+      } catch (e) {
+        console.warn("GPU 推理不可用，回退 CPU", e);
+        // GPU 失败后需要重新获取 wasm 文件集，否则 GPU 上下文可能已污染
+        const visionCpu = await withTimeout(
+          FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm"),
+          LOAD_TIMEOUT_MS, "手势引擎初始化（CPU 回退）"
+        );
+        handLandmarker = await withTimeout(
+          HandLandmarker.createFromOptions(visionCpu, opts("CPU")),
+          LOAD_TIMEOUT_MS, "手势模型加载（CPU）"
+        );
+      }
     }
     modelOk = true;
     setStatus("手势识别已就绪 · 点击进入抽奖环节", "ready");
