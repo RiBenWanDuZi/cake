@@ -1149,7 +1149,25 @@ function enterExperience(withCamera) {
 async function startCamera() {
   if (stream) { enterExperience(true); startLoop(); return; }
 
-  // 模型未就绪时先等待，而不是静默无响应
+  // iOS Safari 对摄像头授权有严格限制：必须紧跟在用户点击的同一个事件里
+  // 同步发起请求，中间一旦插入 await（哪怈是等一个文件加载），系统就不再
+  // 认为这是用户主动触发的操作，会直接静默拒绝、连授权弹窗都不弹出来。
+  // 所以这里把 getUserMedia 调整为点击后立刻发起的第一个异步操作，
+  // 手势模型是否就绪放到拿到摄像头权限之后再检查（模型通常早已在后台加载好）。
+  els.startLabel.textContent = "正在开启…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
+  } catch (e) {
+    console.error(e);
+    showToast("摄像头开启失败：" + (e.message || e.name), 4200);
+    els.startLabel.textContent = "进入抽奖环节";
+    return;
+  }
+
+  // 摄像头权限已经拿到，再确认手势模型是否就绪
   if (!handLandmarker) {
     els.startLabel.textContent = "模型加载中…";
     setStatus("手势模型加载中，请稍候…");
@@ -1157,29 +1175,21 @@ async function startCamera() {
     if (!ok || !handLandmarker) {
       els.startLabel.textContent = "进入抽奖环节";
       showToast("手势模型加载失败，请刷新页面重试", 4500);
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
       return;
     }
   }
 
-  els.startLabel.textContent = "正在开启…";
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-      audio: false,
-    });
-    els.webcam.srcObject = stream;
-    await els.webcam.play();
-    els.overlay.width = els.webcam.videoWidth || 1280;
-    els.overlay.height = els.webcam.videoHeight || 720;
-    els.webcam.classList.add("is-playing");
-    lastVideoTime = -1;
-    enterExperience(true);
-    startLoop();
-    showToast("摄像头已开启 · 试试握拳与张开 ✦", 3600);
-  } catch (e) {
-    console.error(e);
-    showToast("摄像头开启失败：" + (e.message || e.name), 4200);
-  }
+  els.webcam.srcObject = stream;
+  await els.webcam.play();
+  els.overlay.width = els.webcam.videoWidth || 1280;
+  els.overlay.height = els.webcam.videoHeight || 720;
+  els.webcam.classList.add("is-playing");
+  lastVideoTime = -1;
+  enterExperience(true);
+  startLoop();
+  showToast("摄像头已开启 · 试试握拳与张开 ✦", 3600);
   els.startLabel.textContent = "进入抽奖环节";
 }
 
