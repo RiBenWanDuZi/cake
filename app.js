@@ -303,6 +303,16 @@ function setStatus(text, kind = "") {
   els.loadStatus.classList.toggle("is-error", kind === "error");
 }
 
+/** 给一个 Promise 包一层超时：超过 ms 还没有结果就主动判定失败，
+ *  避免手机上网络卡顿或 WASM/GPU 环境异常时无限挂起、没有任何提示。 */
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} 超时（${ms}ms）`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 async function loadHandModel() {
   setStatus("正在准备手势识别…");
   const opts = (delegate) => ({
@@ -313,24 +323,39 @@ async function loadHandModel() {
     minHandPresenceConfidence: 0.55,
     minTrackingConfidence: 0.5,
   });
+  // 手机网络下载 ~7.5MB 的模型文件可能较慢，给足时间；但必须有上限，
+  // 否则一旦底层 fetch/WASM 卡住不报错，页面会永远停在"加载中"。
+  const LOAD_TIMEOUT_MS = 25000;
   try {
     // 本地 WASM 目录；自动探测 SIMD 支持并加载对应文件
-    const vision = await FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm");
+    const vision = await withTimeout(
+      FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm"),
+      LOAD_TIMEOUT_MS, "手势引擎初始化"
+    );
     try {
-      handLandmarker = await HandLandmarker.createFromOptions(vision, opts("GPU"));
+      handLandmarker = await withTimeout(
+        HandLandmarker.createFromOptions(vision, opts("GPU")),
+        LOAD_TIMEOUT_MS, "手势模型加载（GPU）"
+      );
     } catch (e) {
       console.warn("GPU 推理不可用，回退 CPU", e);
       // GPU 失败后需要重新获取 wasm 文件集，否则 GPU 上下文可能已污染
-      const visionCpu = await FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm");
-      handLandmarker = await HandLandmarker.createFromOptions(visionCpu, opts("CPU"));
+      const visionCpu = await withTimeout(
+        FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm"),
+        LOAD_TIMEOUT_MS, "手势引擎初始化（CPU 回退）"
+      );
+      handLandmarker = await withTimeout(
+        HandLandmarker.createFromOptions(visionCpu, opts("CPU")),
+        LOAD_TIMEOUT_MS, "手势模型加载（CPU）"
+      );
     }
     modelOk = true;
     setStatus("手势识别已就绪 · 点击进入抽奖环节", "ready");
   } catch (err) {
     console.error("手势模型加载失败", err);
     modelOk = false;
-    setStatus("手势模型加载失败 · 请刷新重试或使用漫游模式", "error");
-    showToast("手势模型加载失败，请刷新页面重试", 4500);
+    setStatus("手势模型加载失败 · 可使用「无摄像头漫游」继续体验", "error");
+    showToast("手势模型加载失败（" + (err?.message || "未知错误") + "），可先用「无摄像头漫游」", 5500);
   } finally {
     modelResolve?.(modelOk);
   }
