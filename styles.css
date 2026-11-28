@@ -318,7 +318,9 @@ svg {
   pointer-events: none;
 }
 
-.is-live .gesture-pill {
+/* is-entered：无摄像头漫游模式下也加上这个类，让手势提示条照常显示，
+   因为底部手势说明条现在支持点击触发，需要先看得见才能点。 */
+.is-live .gesture-pill, .is-entered .gesture-pill {
   opacity: 1;
   visibility: visible;
   transform: translateX(-50%) translateY(0);
@@ -431,7 +433,7 @@ svg {
   transition: opacity 700ms var(--ease-out) 120ms, transform 700ms var(--ease-out) 120ms, visibility 700ms;
 }
 
-.is-live .gesture-dock {
+.is-live .gesture-dock, .is-entered .gesture-dock {
   opacity: 1;
   visibility: visible;
 }
@@ -446,6 +448,14 @@ svg {
   border-radius: 12px;
   color: var(--ivory-faint);
   transition: color 350ms var(--ease-soft), background 350ms var(--ease-soft);
+  /* 现在支持点击触发对应动作（无摄像头时的手势替代方案），加上可点击的视觉反馈 */
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.gesture-item:hover {
+  color: var(--ivory);
+  background: rgba(255, 228, 174, 0.035);
 }
 
 .gesture-item::after {

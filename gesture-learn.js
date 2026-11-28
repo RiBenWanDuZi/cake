@@ -306,7 +306,9 @@ function loadNN() {
 /* ============================================================
    五、配置 + 统一预测入口
    ============================================================ */
-export const config = { engine: "knn", takeover: false, captureLabel: "point", continuous: false, showPanel: true, previewMode: false };
+// showPanel 默认改为 false：之前默认 true 导致 initTrainer() 一加载就把面板显示出来，
+// 用户明明没点「训练师」按钮，面板却自动弹出了。现在默认收起，只有点击按钮才打开。
+export const config = { engine: "knn", takeover: false, captureLabel: "point", continuous: false, showPanel: false, previewMode: false };
 function loadCfg() {
   try { Object.assign(config, JSON.parse(localStorage.getItem(LS_CFG) || "{}")); } catch (e) {}
 }

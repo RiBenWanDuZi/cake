@@ -1133,6 +1133,9 @@ function reallyEnterExperience(withCamera) {
   bootScene();
   loadLocalPhotos();          // 根目录图片自动上树（无需手动删默认图/上传）
   root.classList.toggle("is-live", withCamera);
+  // is-entered：无论是否有摄像头都加上，让手势提示条与底部手势说明条（现在支持点击触发）
+  // 在「无摄像头漫游」模式下也能显示——这正是点击按钮代替摄像头手势的入口。
+  root.classList.add("is-entered");
   els.cameraPanel.classList.toggle("is-visible", withCamera);
   els.cameraPanel.classList.toggle("is-collapsed", !withCamera);
   setTimeout(() => { els.intro.style.display = "none"; }, 1000);
@@ -1213,7 +1216,80 @@ els.cameraClose.addEventListener("click", () => els.cameraPanel.classList.remove
 initTrainer();
 $("trainer-btn").addEventListener("click", showTrainer);
 
-// 净屏观赏：顶栏按钮 + 右上角退出按钮（看得见的入口，不必记快捷键）
+/* ============================================================
+   点击代替手势：底部四个手势说明条现在可以直接点击触发对应动作，
+   这样摄像头/手势模型不可用时（比如部分手机上加载不出来），用户依然
+   可以用点击操作蛋糕——不依赖 startLoop() 里那套仅在摄像头画面就绪
+   时才运行的识别循环，直接在这里改 gesture 对象，main.js 的渲染循环
+   每帧都会读取它，所以点击立刻生效。
+   ============================================================ */
+let manualOpenness = 0;     // 记录「握拳/张开」当前选择，供旋掌/OK 结束后恢复
+let manualSpinTimer = null;
+let manualOkTimer = null;
+
+function manualApplyMode(mode) {
+  gesture.mode = mode;
+  updateHUD();
+}
+
+function manualFist() {
+  clearTimeout(manualSpinTimer); clearTimeout(manualOkTimer);
+  manualOpenness = 0;
+  gesture.handPresent = true;
+  gesture.openness = 0;
+  gesture.pinch = false;
+  gesture.ok = false;
+  gesture.spin = 0;
+  manualApplyMode("fist");
+}
+
+function manualOpen() {
+  clearTimeout(manualSpinTimer); clearTimeout(manualOkTimer);
+  manualOpenness = 1;
+  gesture.handPresent = true;
+  gesture.openness = 1;
+  gesture.pinch = false;
+  gesture.ok = false;
+  gesture.spin = 0;
+  manualApplyMode("open");
+}
+
+function manualSpin() {
+  gesture.handPresent = true;
+  gesture.spin = 1.9;      // 固定角速度脉冲，持续一段时间后自动回落
+  manualApplyMode("spin");
+  clearTimeout(manualSpinTimer);
+  manualSpinTimer = setTimeout(() => {
+    gesture.spin = 0;
+    manualApplyMode(manualOpenness > 0.5 ? "open" : "fist");
+  }, 2200);
+}
+
+function manualOk() {
+  gesture.handPresent = true;
+  gesture.ok = true;
+  manualApplyMode("ok");
+  showWishQuote();
+  clearTimeout(manualOkTimer);
+  manualOkTimer = setTimeout(() => {
+    gesture.ok = false;
+    gesture.openness = manualOpenness;
+    manualApplyMode(manualOpenness > 0.5 ? "open" : "fist");
+  }, 4500); // 与 showWishQuote() 的展示+淡出总时长（3600+900ms）对齐
+}
+
+const MANUAL_GESTURE_ACTIONS = { fist: manualFist, open: manualOpen, spin: manualSpin, ok: manualOk };
+els.gestureDock.querySelectorAll(".gesture-item").forEach((item) => {
+  const action = MANUAL_GESTURE_ACTIONS[item.dataset.gesture];
+  if (!action) return;
+  item.setAttribute("role", "button");
+  item.setAttribute("tabindex", "0");
+  item.addEventListener("click", action);
+  item.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); action(); }
+  });
+});
+
 function enterCinema() {
   dismissWelcome();           // 主动进净屏即视为已了解引导，收起并记住
   setPreviewMode(true);
