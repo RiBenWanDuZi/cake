@@ -365,8 +365,12 @@ async function loadHandModel() {
   } catch (err) {
     console.error("手势模型加载失败", err);
     modelOk = false;
-    setStatus("手势模型加载失败 · 可使用「无摄像头漫游」继续体验", "error");
-    showToast("手势模型加载失败（" + (err?.message || "未知错误") + "），可先用「无摄像头漫游」", 5500);
+    // 把完整错误细节直接写进常驻的状态条文字里（不像 toast 几秒后消失），
+    // 这样手机上看不到开发者工具的用户，直接截图这行文字发出来就足够定位问题。
+    const errName = err?.name || "Error";
+    const errMsg = err?.message || String(err) || "未知错误";
+    setStatus(`手势模型加载失败 [${errName}] ${errMsg} · 可用「无摄像头漫游」`, "error");
+    showToast("手势模型加载失败，详情见页面提示文字，可先用「无摄像头漫游」", 6000);
   } finally {
     modelResolve?.(modelOk);
   }

@@ -1726,6 +1726,18 @@ textarea:focus {
   transition: color 300ms;
 }
 
+/* 报错状态下字号放大、允许换行，确保手机小屏上完整的错误信息不会被裁切——
+   这段文字是诊断用的，用户需要能完整截图发出来，不能看不清或被截断。 */
+.load-status.is-error {
+  align-items: flex-start;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.load-status.is-error #load-status-text {
+  white-space: normal;
+  word-break: break-word;
+}
+
 .load-status i {
   width: 4px;
   height: 4px;
