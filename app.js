@@ -323,13 +323,23 @@ async function loadHandModel() {
     minHandPresenceConfidence: 0.55,
     minTrackingConfidence: 0.5,
   });
-  // 手机网络下载 ~7.5MB 的模型文件可能较慢，给足时间；但必须有上限，
-  // 否则一旦底层 fetch/WASM 卡住不报错，页面会永远停在"加载中"。
-  const LOAD_TIMEOUT_MS = 25000;
-  // iOS Safari（以及部分安卓浏览器）在创建 GPU 加速的手势识别器时有已知的
-  // 挂起风险——不报错、不超时触发前的那段等待里网页完全卡死在那一步。
-  // 移动设备直接跳过 GPU 尝试，直奔更稳定的 CPU 模式，省掉这段风险和等待。
+  // 手机网络下载 ~7.5MB 的模型文件 + WASM 可能较慢——尤其是从中国大陆
+  // 访问 GitHub Pages（github.io 域名）时，网络链路经常不稳定，偶尔
+  // 整个请求会卡顿很久才完成。之前 25 秒的超时在这种网络下太短，
+  // 文件明明在正常下载、只是慢，却被我们自己的超时提前判定为失败。
+  // 现在区分移动端与桌面端：移动端给更长的超时，并在等待期间持续
+  // 更新提示文案，让用户知道它还在加载而不是卡死。
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const LOAD_TIMEOUT_MS = isMobile ? 70000 : 25000;
+
+  // 加载期间每隔几秒更新一次提示文字，区分"还在等"和"卡死了"
+  let waited = 0;
+  const progressTimer = setInterval(() => {
+    waited += 5;
+    if (!modelOk && handLandmarker === null) {
+      setStatus(`手势识别加载中…（已等待 ${waited}s，网络较慢时可能需要 30-60 秒，请耐心等待）`);
+    }
+  }, 5000);
   try {
     // 本地 WASM 目录；自动探测 SIMD 支持并加载对应文件
     const vision = await withTimeout(
@@ -372,6 +382,7 @@ async function loadHandModel() {
     setStatus(`手势模型加载失败 [${errName}] ${errMsg} · 可用「无摄像头漫游」`, "error");
     showToast("手势模型加载失败，详情见页面提示文字，可先用「无摄像头漫游」", 6000);
   } finally {
+    clearInterval(progressTimer);
     modelResolve?.(modelOk);
   }
 }
