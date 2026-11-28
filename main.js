@@ -1254,8 +1254,29 @@ export function bootScene() {
   booted = true;
 
   const canvas = document.getElementById("scene-canvas");
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // 某些手机（尤其是省电模式下的 iPhone，或低端安卓 GPU）在强制要求
+  // "high-performance" 独立 GPU 时会创建失败，之前这里没有兜底，一旦失败
+  // 整个 3D 场景就静默不渲染、没有任何提示。现在做降级重试 + 用户可见报错。
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+  } catch (e1) {
+    console.warn("WebGL 高性能模式创建失败，尝试默认模式", e1);
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "default", failIfMajorPerformanceCaveat: false });
+    } catch (e2) {
+      console.error("WebGL 渲染器创建失败", e2);
+      bus.emit("ui:toast", { msg: "当前设备不支持所需的图形渲染（WebGL），场景无法显示", dur: 6000 });
+      booted = false;
+      return;
+    }
+  }
+  if (!renderer.getContext()) {
+    console.error("WebGL 上下文不可用");
+    bus.emit("ui:toast", { msg: "当前设备不支持所需的图形渲染（WebGL），场景无法显示", dur: 6000 });
+    booted = false;
+    return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

@@ -3120,7 +3120,10 @@ textarea:focus {
   height: 400px;
   z-index: 2;
   transition: opacity 0.5s var(--ease-out);
-  filter: drop-shadow(0 22px 46px rgba(0, 0, 0, 0.5)) drop-shadow(0 4px 14px rgba(255, 170, 210, 0.18));
+  /* 用 box-shadow 代替 filter: drop-shadow —— iOS Safari 对"父元素带 filter、
+     子元素带 transform 动画"这种组合有渲染 bug，会导致子元素的背景图/颜色
+     间歇性不绘制或完全不可见。.pack 本身是矩形容器，box-shadow 视觉等价且更安全。 */
+  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(255, 170, 210, 0.18);
 }
 .pack.is-torn { pointer-events: none; }
 .pack__halo {
@@ -3265,7 +3268,9 @@ textarea:focus {
 .card-row.is-visible .card-slot:hover { transform: translateY(-4px) rotate(var(--deal-rot)); }
 /* 阴影同理放在外层静态容器上：filter 加在 preserve-3d 的翻转元素上，
    在不少浏览器里会把其 3D 变换强制"压平"，导致卡牌翻转动画失效。 */
-.card-slot { filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.45)); }
+/* 进一步改用 box-shadow：filter 本身即便加在外层，仍可能在 iOS Safari 上
+   和内部的 3D 翻转/渐变背景产生合成层冲突，box-shadow 没有这个风险。 */
+.card-slot { box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45); }
 
 .card-slot__inner {
   position: relative;
@@ -3325,6 +3330,7 @@ textarea:focus {
   padding: 9px 14px;
   border-radius: 10px;
   background: rgba(10, 4, 10, 0.5);
+  -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
   border: 1px solid rgba(255, 224, 170, 0.28);
 }
@@ -3426,6 +3432,7 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   background: rgba(8, 3, 10, 0.78);
+  -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
 }
 .ssr-zoom.is-open { display: flex; }
@@ -3491,8 +3498,10 @@ textarea:focus {
   width: 86%;
   height: 72%;
   perspective: 700px;
-  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.4));
 }
+/* 去掉外层 drop-shadow：这个容器自带 perspective，子页面又各自做 rotateX
+   翻页动画，filter + perspective 祖先在 iOS Safari 上有渲染合成的已知风险。
+   每张日历页自身已经有 box-shadow，视觉上基本不受影响。 */
 .desk-calendar__ring {
   position: absolute;
   top: -9px;
